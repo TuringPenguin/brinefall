@@ -21,9 +21,19 @@ void toggleEffects(App *app) {
     playCue(app, CUE_SELECT);
 }
 
+// The menu loops the overture. A battle alternates the operation's anthem with the theme.
+static void chooseSoundtrack(App *app) {
+    if (app->screen == SCREEN_MENU) {
+        playMusic(&app->music, SONG_MENU, SONG_MENU);
+    } else {
+        playMusic(&app->music, operationAnthem(app->operation), SONG_THEME);
+    }
+}
+
 // Refills every buffer raylib has finished playing. The music keeps its place while muted.
 void streamAudio(App *app, AudioStream stream) {
     short frames[AUDIO_FRAMES][2];
+    chooseSoundtrack(app);
     float musicLevel = !app->musicEnabled ? 0 : app->effectsEnabled ? MUSIC_LEVEL_WITH_EFFECTS : 1;
     while (IsAudioStreamProcessed(stream)) {
         for (int i = 0; i < AUDIO_FRAMES; i++) {

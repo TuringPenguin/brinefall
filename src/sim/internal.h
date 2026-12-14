@@ -12,7 +12,7 @@ static inline const EnemyTactics *enemyTactics(const Game *game) {
     return &currentOperation(game)->enemy;
 }
 
-static inline const Entity *citadel(const Game *game, Team team) {
+static inline const Entity *getCitadel(const Game *game, Team team) {
     return &game->entities[team == TEAM_PLAYER ? PLAYER_CITADEL_SLOT : ENEMY_CITADEL_SLOT];
 }
 

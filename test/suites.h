@@ -9,4 +9,5 @@
 void testSimulation(void);
 void testView(void);
 void testAudio(void);
+void testTelemetry(void);
 #endif

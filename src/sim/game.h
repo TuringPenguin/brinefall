@@ -5,15 +5,18 @@
 // Public simulation API. The client and tests use this header only.
 
 enum {
-    MAP_WIDTH = 32,
-    MAP_HEIGHT = 20,
+    MAP_WIDTH = 32,  // width in tiles
+    MAP_HEIGHT = 20, // height in tiles
     TICKS_PER_SECOND = 30,
-    MAX_ENTITIES = 128,
-    OPERATION_COUNT = 13
+    MAX_ENTITIES = 128,  // ???
+    OPERATION_COUNT = 13 // ???
 };
 
+// Teams enum
 typedef enum { TEAM_PLAYER, TEAM_ENEMY, TEAM_COUNT } Team;
 
+// Fleet enum
+// the two teams Tideline or Cinder
 typedef enum { FLEET_TIDELINE, FLEET_CINDER, FLEET_COUNT } Fleet;
 
 // The opponent always flies the other fleet.
@@ -26,6 +29,7 @@ typedef enum { SIGHT_UNKNOWN, SIGHT_EXPLORED, SIGHT_VISIBLE } Sight;
 
 typedef enum { TERRAIN_OPEN, TERRAIN_OBSTACLE, TERRAIN_CRYSTAL } Terrain;
 
+// different types of units
 typedef enum {
     UNIT_NONE = -1,
     UNIT_CITADEL,
@@ -178,5 +182,10 @@ typedef struct {
 
 Production productionStatus(const Game *game);
 bool train(Game *game, UnitKind kind);
+// Credits returned for scrapping a player foundry or sentry, or zero if the slot cannot be
+// scrapped. Covers the full cost while under construction, otherwise half, plus any training.
+int scrapRefund(const Game *game, int index);
+// Removes a scrappable structure, refunding its credits. Returns false if nothing was scrapped.
+bool scrap(Game *game, int index);
 void order(Game *game, int unitIndex, int x, int y);
 #endif

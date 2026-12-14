@@ -43,7 +43,8 @@ Each operation has a fixed biome shared by both fleets. The briefing and radar u
 - Click or drag to select. Hold Shift to add units. A or the Select army button selects all combat units. The sidebar health bar covers the group, or the citadel when nothing is selected. Hover over the portrait for exact health.
 - Right-click terrain to move or an enemy to focus fire. Combat units fire automatically in range. Drills resume automatic harvesting after a move.
 - Use the sidebar or keys 1–5. Hover over a dimmed choice to see what it needs. Click a highlighted tile to place a building. Right-click or Esc cancels placement.
-- P or Esc pauses. M toggles the 130 BPM stereo breakbeat soundtrack. S independently toggles engines, firing sounds and radio-style command tones. Each unit and building type has a distinct acknowledgement, with individual pitch variations. Selecting or commanding the whole army plays a chord. The pause menu offers restart and fleet selection.
+- Select your own sentries or foundries and press X, Delete or the sidebar Scrap button to remove them. A building under construction returns its full cost. A finished one returns half, plus the cost of any unit it is still training. Use this to reopen a path you walled off.
+- P or Esc pauses. M toggles the soundtrack: an orchestral overture on the menu, then in battle the operation's own drum and bass anthem alternating with the 130 BPM breakbeat theme, which carries strings, horns, timpani and a choir. S independently toggles engines, firing sounds and radio-style command tones. Each unit and building type has a distinct acknowledgement, with individual pitch variations. Selecting or commanding the whole army plays a chord. The pause menu offers restart and fleet selection.
 
 | Key | Item | Credits | Function |
 | --- | --- | ---: | --- |
@@ -53,7 +54,7 @@ Each operation has a fixed biome shared by both fleets. The briefing and radar u
 | 4 | Skimmer | 100 | Fast, lightly armored combat unit |
 | 5 | Crawler | 240 | Slow, long-range combat unit |
 
-Leave room beside the citadel for drills to unload. Construction extends up to five horizontal or vertical steps from any finished friendly building. Crystals are renewable. The opponent sends timed reinforcements and has no simulated economy. Wave spacing falls from 19 seconds in operation 4 to 10 in operation 13.
+Drills unload beside the citadel. Harvesting drills pass through friendly units, and idle units step aside for friendly traffic, but buildings block. Leave a gap beside the citadel, or scrap a building to reopen one. Construction extends up to five horizontal or vertical steps from any finished friendly building. Crystals are renewable. The opponent sends timed reinforcements and has no simulated economy. Wave spacing falls from 19 seconds in operation 4 to 10 in operation 13.
 
 ## Code layout
 
@@ -67,7 +68,7 @@ Start in [main.c](src/client/main.c) for the frame loop and [game.c](src/sim/gam
 | [src/client](src/client) | Raylib window, input, camera, menus, HUD and rendering. [App](src/client/app.h) owns the running session. Each screen has an update function for input and a draw function that only draws. |
 | [input.c](src/client/input.c) | Dispatches orders and purchases. [camera.c](src/client/camera.c) handles panning and zoom. [selection.c](src/client/selection.c) and [view.h](src/client/view.h) are tested without raylib. |
 | [art.c](src/client/art.c) | Builds the sprite atlas. [vista.c](src/client/vista.c) paints the menu background, [terrain.c](src/client/terrain.c) draws biome tiles, and [crystals.c](src/client/crystals.c) draws deposits and their glow. |
-| [src/audio](src/audio) | Music and effect synthesis, sharing [synth.h](src/audio/synth.h). The raylib stream lives in [client/sound.c](src/client/sound.c). |
+| [src/audio](src/audio) | Music and effect synthesis, sharing [synth.h](src/audio/synth.h). [music.c](src/audio/music.c) picks, loops and fades songs. [theme.c](src/audio/theme.c), [overture.c](src/audio/overture.c) and [anthems.c](src/audio/anthems.c) compose them from the instruments in [ensemble.c](src/audio/ensemble.c). The raylib stream lives in [client/sound.c](src/client/sound.c). |
 | [test](test) | Headless simulation, camera, selection and audio tests, including scripted campaign wins. |
 
 ## Development
@@ -75,6 +76,8 @@ Start in [main.c](src/client/main.c) for the frame loop and [game.c](src/sim/gam
 - `make` builds the game. Object files and header dependencies go in `build/`.
 - `make test` runs the headless tests without raylib or a window.
 - `make sanitize` runs the same tests under AddressSanitizer and UndefinedBehaviorSanitizer.
+- `make analyze` runs the Clang Static Analyzer over every source file and prints any findings. It needs clang.
+- `make run ARGS=--telemetry` (or `./brinefall --telemetry`) adds a developer overlay with frame rate, time per frame phase, tick cost, audio synthesis load and entity counts, and prints the same report to the terminal once a second. F3 hides and shows the overlay.
 - `make smoke` runs a muted hidden window, reports frame timing and exports `/tmp/brinefall-*.png` for visual checks, including a gallery of all 13 biomes at `/tmp/brinefall-biomes.png`. It requires a desktop session.
 - `make format` applies [.clang-format](.clang-format). Use `make check-format` to check without editing. Both use clang-format on PATH or the macOS Command Line Tools version.
 - `make clean` removes generated binaries, object files and dependency files.

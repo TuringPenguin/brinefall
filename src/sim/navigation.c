@@ -4,8 +4,9 @@
 
 // Breadth-first search over open ground. Each visited cell remembers the first
 // step taken from the start, so the unit can move one tile toward the best cell.
-// Occupied cells are treated as walls. Groups ordered to an occupied tile
-// therefore spread around it by taking the nearest reachable cell.
+// Occupied cells are treated as walls, except that harvesting drills pass through
+// friendly units and idle player units step aside for friendly units. Groups ordered
+// to a tile held by busy units therefore spread around it.
 
 enum { CELL_COUNT = MAP_WIDTH * MAP_HEIGHT, UNVISITED = 0, BLOCKED = -1 };
 
@@ -28,13 +29,35 @@ static int cellIndex(int x, int y) {
     return y * MAP_WIDTH + x;
 }
 
+// A drill shuttling between crystals and the citadel, like a mining worker.
+static bool isHarvesting(const Entity *unit) {
+    return unit->kind == UNIT_DRILL && !unit->hasOrder;
+}
+
+// A player unit with nothing to do, which moves out of a friendly unit's way.
+static bool isIdle(const Entity *unit) {
+    return unit->team == TEAM_PLAYER && !isStructure(unit->kind) && !isHarvesting(unit) &&
+           !unit->hasOrder && unit->targetIndex < 0 && !unit->movementTicks && !unit->reloadTicks &&
+           unit->lane == LANE_NONE && !unit->isGuard;
+}
+
+static bool canPass(const Entity *unit, const Entity *occupant) {
+    if (occupant == unit) {
+        return true;
+    }
+    if (occupant->team != unit->team || isStructure(occupant->kind)) {
+        return false;
+    }
+    return isHarvesting(unit) || isHarvesting(occupant) || isIdle(occupant);
+}
+
 static void beginSearch(Search *search, const Game *game, const Entity *unit) {
     for (int i = 0; i < CELL_COUNT; i++) {
         search->firstStep[i] = UNVISITED;
     }
     for (int i = 0; i < MAX_ENTITIES; i++) {
         const Entity *occupant = &game->entities[i];
-        if (isAlive(occupant)) {
+        if (isAlive(occupant) && !canPass(unit, occupant)) {
             search->firstStep[cellIndex(occupant->x, occupant->y)] = BLOCKED;
         }
     }
@@ -108,8 +131,43 @@ static void waitInPlace(Entity *unit) {
     unit->previousY = unit->y;
 }
 
+static bool isVacant(const Game *game, int x, int y) {
+    return inBounds(x, y) && game->terrain[y][x] == TERRAIN_OPEN && entityAt(game, x, y) < 0;
+}
+
+static void shiftTo(Entity *unit, int x, int y) {
+    unit->previousX = unit->x;
+    unit->previousY = unit->y;
+    unit->x = x;
+    unit->y = y;
+    unit->movementTicks = unitStats[unit->kind].ticksPerTile;
+}
+
+// Idle units on the tile ahead step to the side, or swap with the mover when
+// the sides are closed. They never step further along the mover's path.
+static void makeWay(Game *game, const Entity *mover, int x, int y) {
+    int dx = x - mover->x, dy = y - mover->y;
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        Entity *occupant = &game->entities[i];
+        if (occupant == mover || !isAlive(occupant) || occupant->x != x || occupant->y != y ||
+            !isIdle(occupant)) {
+            continue;
+        }
+        if (isVacant(game, x + dy, y + dx)) {
+            shiftTo(occupant, x + dy, y + dx);
+        } else if (isVacant(game, x - dy, y - dx)) {
+            shiftTo(occupant, x - dy, y - dx);
+        } else {
+            shiftTo(occupant, mover->x, mover->y);
+        }
+    }
+}
+
 static void takeFirstStep(Game *game, Entity *unit, const Search *search, int destination) {
     int next = search->firstStep[destination] - 1;
+    if (!isHarvesting(unit)) {
+        makeWay(game, unit, next % MAP_WIDTH, next / MAP_WIDTH);
+    }
     unit->previousX = unit->x;
     unit->previousY = unit->y;
     unit->x = next % MAP_WIDTH;

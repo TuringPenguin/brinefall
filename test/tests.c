@@ -317,10 +317,10 @@ static void constructionDuringTraining(void) {
 static void blockedUnitKeepsItsOrder(void) {
     initGame(&game, 2, FLEET_TIDELINE);
     int skimmer = entityAt(&game, 5, 10);
-    int blockers[] = {spawn(&game, TEAM_PLAYER, UNIT_SKIMMER, 6, 10),
-                      spawn(&game, TEAM_PLAYER, UNIT_SKIMMER, 5, 11),
-                      spawn(&game, TEAM_PLAYER, UNIT_SKIMMER, 5, 9),
-                      spawn(&game, TEAM_PLAYER, UNIT_SKIMMER, 4, 10)};
+    int blockers[] = {spawn(&game, TEAM_PLAYER, UNIT_SENTRY, 6, 10),
+                      spawn(&game, TEAM_PLAYER, UNIT_SENTRY, 5, 11),
+                      spawn(&game, TEAM_PLAYER, UNIT_SENTRY, 5, 9),
+                      spawn(&game, TEAM_PLAYER, UNIT_SENTRY, 4, 10)};
     order(&game, skimmer, 12, 10);
     tick(&game);
     assert(game.entities[skimmer].x == 5 && game.entities[skimmer].y == 10);
@@ -366,6 +366,119 @@ static void drillsDeliverToTheCitadel(void) {
     }
     assert(game.credits == credits + 100);
     assert(manhattanDistanceForTest(drill, home->x, home->y) == 1);
+}
+
+static void surroundCitadel(UnitKind kind) {
+    Entity *home = &game.entities[PLAYER_CITADEL_SLOT];
+    home->x = 10;
+    home->y = 10;
+    int besideX[] = {11, 9, 10, 10}, besideY[] = {10, 10, 9, 11};
+    for (int i = 0; i < 4; i++) {
+        assert(game.terrain[besideY[i]][besideX[i]] == TERRAIN_OPEN);
+        assert(entityAt(&game, besideX[i], besideY[i]) < 0);
+        assert(spawn(&game, TEAM_PLAYER, kind, besideX[i], besideY[i]) >= 0);
+    }
+}
+
+static bool deliversWithin(int seconds) {
+    int harvested = game.harvestedCredits;
+    for (int ticks = 0; ticks < seconds * TICKS_PER_SECOND; ticks++) {
+        tick(&game);
+        if (game.harvestedCredits > harvested) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// As with mining workers, harvesting drills pass through friendly units.
+static void drillsPassThroughFriendlyUnits(void) {
+    initGame(&game, 0, FLEET_TIDELINE);
+    surroundCitadel(UNIT_SKIMMER);
+    game.entities[entityAt(&game, 4, 11)].cargo = 100;
+    assert(deliversWithin(10));
+}
+
+// Buildings wall the citadel off completely until one is scrapped.
+static void wallingTheCitadelStopsDeliveryUntilScrapped(void) {
+    initGame(&game, 0, FLEET_TIDELINE);
+    surroundCitadel(UNIT_SENTRY);
+    game.entities[entityAt(&game, 4, 11)].cargo = 100;
+    assert(!deliversWithin(10));
+    assert(scrap(&game, entityAt(&game, 11, 10)));
+    assert(deliversWithin(10));
+}
+
+// An idle friendly unit steps aside, or swaps places in a corridor.
+static void idleUnitsMakeWay(void) {
+    initGame(&game, 0, FLEET_TIDELINE);
+    for (int y = 3; y <= 7; y++) {
+        for (int x = 8; x <= 23; x++) {
+            assert(entityAt(&game, x, y) < 0);
+            game.terrain[y][x] = y == 5 || x < 10 || x > 21 ? TERRAIN_OPEN : TERRAIN_OBSTACLE;
+        }
+    }
+    int mover = spawn(&game, TEAM_PLAYER, UNIT_SKIMMER, 9, 5);
+    int blocker = spawn(&game, TEAM_PLAYER, UNIT_SKIMMER, 15, 5);
+    order(&game, mover, 22, 5);
+    advanceSeconds(10);
+    assert(game.entities[mover].x == 22 && game.entities[mover].y == 5);
+    assert(game.entities[blocker].y == 5 && game.entities[blocker].x < 15);
+}
+
+static bool findSite(UnitKind kind, int *siteX, int *siteY) {
+    for (int y = 0; y < MAP_HEIGHT; y++) {
+        for (int x = 0; x < MAP_WIDTH; x++) {
+            if (canBuild(&game, kind, x, y)) {
+                *siteX = x;
+                *siteY = y;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Scrapping clears the tile and refunds credits: everything while under
+// construction, half once finished, plus any unit still in training.
+static void scrappingStructuresRefundsCredits(void) {
+    initGame(&game, 0, FLEET_TIDELINE);
+    game.credits = 2000;
+    assert(!scrap(&game, PLAYER_CITADEL_SLOT) && scrapRefund(&game, PLAYER_CITADEL_SLOT) == 0);
+    assert(!scrap(&game, ENEMY_CITADEL_SLOT));
+    assert(!scrap(&game, entityAt(&game, 4, 11))); // Units cannot be scrapped.
+
+    int x, y;
+    assert(findSite(UNIT_SENTRY, &x, &y) && build(&game, UNIT_SENTRY, x, y));
+    int sentry = entityAt(&game, x, y);
+    assert(scrapRefund(&game, sentry) == unitStats[UNIT_SENTRY].cost);
+    assert(scrap(&game, sentry));
+    assert(game.credits == 2000 && entityAt(&game, x, y) < 0);
+    assert(!scrap(&game, sentry)); // Already gone.
+
+    assert(build(&game, UNIT_SENTRY, x, y));
+    sentry = entityAt(&game, x, y);
+    game.entities[sentry].selected = true;
+    advanceSeconds(unitStats[UNIT_SENTRY].buildSeconds + 1);
+    int credits = game.credits;
+    assert(scrapRefund(&game, sentry) == unitStats[UNIT_SENTRY].cost / 2);
+    assert(scrap(&game, sentry));
+    assert(game.credits == credits + unitStats[UNIT_SENTRY].cost / 2);
+    assert(!game.entities[sentry].selected);
+
+    int enemySentry = spawn(&game, TEAM_ENEMY, UNIT_SENTRY, 20, 3);
+    assert(!scrap(&game, enemySentry));
+
+    assert(findSite(UNIT_FOUNDRY, &x, &y) && build(&game, UNIT_FOUNDRY, x, y));
+    int foundry = entityAt(&game, x, y);
+    advanceSeconds(unitStats[UNIT_FOUNDRY].buildSeconds + 1);
+    assert(train(&game, UNIT_CRAWLER));
+    credits = game.credits;
+    int refund = unitStats[UNIT_FOUNDRY].cost / 2 + unitStats[UNIT_CRAWLER].cost;
+    assert(scrapRefund(&game, foundry) == refund);
+    assert(scrap(&game, foundry));
+    assert(game.credits == credits + refund);
+    assert(productionStatus(&game).remainingTicks[UNIT_CRAWLER] == 0);
 }
 
 static void recycledSlotsFaceForward(void) {
@@ -434,6 +547,10 @@ void testSimulation(void) {
     unreachableOrderIsDropped();
     hullNeverDropsBelowZero();
     drillsDeliverToTheCitadel();
+    drillsPassThroughFriendlyUnits();
+    wallingTheCitadelStopsDeliveryUntilScrapped();
+    idleUnitsMakeWay();
+    scrappingStructuresRefundsCredits();
     recycledSlotsFaceForward();
     unitsFaceTheirTarget();
 }
@@ -442,5 +559,6 @@ int main(void) {
     testSimulation();
     testView();
     testAudio();
-    puts("All simulation, camera and audio tests passed.");
+    testTelemetry();
+    puts("All simulation, camera, audio and telemetry tests passed.");
 }

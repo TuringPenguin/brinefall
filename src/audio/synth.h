@@ -9,4 +9,9 @@ enum { SAMPLE_RATE = 24000, SAMPLE_PEAK = 32767 };
 static inline float sineCycles(float cycles) {
     return sinf(6.2831853f * cycles);
 }
+
+// Frequency of a MIDI note number. Middle C is 60 and A4 (440 Hz) is 69.
+static inline float midiHz(float note) {
+    return 440.f * exp2f((note - 69) / 12);
+}
 #endif

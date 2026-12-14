@@ -61,37 +61,36 @@ static bool shopItemAvailable(ShopItemState state) {
     return state.producerIdle && state.funded;
 }
 
-void updateHud(App *app) {
-    Production status = productionStatus(&app->game);
-    for (int item = 0; item < SHOP_ITEM_COUNT; item++) {
-        Rectangle area = shopItemArea(item);
-        bool available = shopItemAvailable(shopItemState(app, &status, shopItems[item]));
-        if (buttonClicked(app, area, true)) {
-            if (available) {
-                purchase(app, shopItems[item]);
-            } else {
-                playCue(app, CUE_DENIED);
-            }
+// How far the objective has come, from 0 to 1, and the status shown beside its meter.
+typedef struct {
+    float progress;
+    const char *status;
+} ObjectiveProgress;
+
+static ObjectiveProgress objectiveProgress(const Game *game, const Operation *operation,
+                                           int seconds) {
+    int target = operation->targetAmount;
+    const Entity *rival = &game->entities[ENEMY_CITADEL_SLOT];
+    switch (operation->goal) {
+    case GOAL_HARVEST:
+        return (ObjectiveProgress){(float)game->harvestedCredits / target,
+                                   TextFormat("%d/%d", game->harvestedCredits, target)};
+    case GOAL_DEFEND:
+        return (ObjectiveProgress){(float)seconds / target,
+                                   TextFormat("%ds left", target - seconds)};
+    case GOAL_ASSAULT:
+        if (rival->hp > 0 && game->sight[rival->y][rival->x] != SIGHT_VISIBLE) {
+            return (ObjectiveProgress){0, "Out of sight"};
         }
+        return (ObjectiveProgress){(float)(rival->maxHp - rival->hp) / rival->maxHp,
+                                   TextFormat("%d HP", rival->hp)};
     }
-    if (buttonClicked(app, selectArmyButton, true)) {
-        selectUnits(app, true);
-    }
-    if (buttonClicked(app, musicButton, true)) {
-        toggleMusic(app);
-    }
-    if (buttonClicked(app, pauseButton, true)) {
-        pauseBattle(app);
-    }
-    if (buttonClicked(app, effectsButton, true)) {
-        toggleEffects(app);
-    }
+    return (ObjectiveProgress){0, ""};
 }
 
 static void drawObjective(const App *app, Color accent) {
     const Game *game = &app->game;
     const Operation *operation = &operations[app->operation];
-    const Entity *rival = &game->entities[ENEMY_CITADEL_SLOT];
     int seconds = game->elapsedTicks / TICKS_PER_SECOND;
     drawBox(0, 0, VIEW_WIDTH, MAP_TOP, palette.ink);
     drawBox(0, MAP_TOP - 2, VIEW_WIDTH, 2, palette.line);
@@ -101,30 +100,10 @@ static void drawObjective(const App *app, Color accent) {
     drawTitle(TextFormat("%02d  %s", app->operation + 1, operation->name), 192, 16, 2,
               palette.paper);
 
-    int target = operation->targetAmount;
-    float progress = 0;
-    const char *status = "";
-    switch (operation->goal) {
-    case GOAL_HARVEST:
-        progress = (float)game->harvestedCredits / target;
-        status = TextFormat("%d/%d", game->harvestedCredits, target);
-        break;
-    case GOAL_DEFEND:
-        progress = (float)seconds / target;
-        status = TextFormat("%ds left", target - seconds);
-        break;
-    case GOAL_ASSAULT:
-        if (rival->hp > 0 && game->sight[rival->y][rival->x] != SIGHT_VISIBLE) {
-            status = "Out of sight";
-        } else {
-            progress = (float)(rival->maxHp - rival->hp) / rival->maxHp;
-            status = TextFormat("%d HP", rival->hp);
-        }
-        break;
-    }
+    ObjectiveProgress objective = objectiveProgress(game, operation, seconds);
     drawLabel(goalText(app->operation), 438, 7, 20, palette.dim);
-    drawMeter(438, 32, 280, 6, progress, accent);
-    drawLabel(status, 742, 14, 20, palette.gold);
+    drawMeter(438, 32, 280, 6, objective.progress, accent);
+    drawLabel(objective.status, 742, 14, 20, palette.gold);
     drawBox(900, 10, 2, 28, palette.line);
     drawLabel(TextFormat("%02d:%02d", seconds / 60, seconds % 60), 930, 14, 20, palette.paper);
 }
@@ -173,6 +152,7 @@ static void drawRadar(const App *app) {
 // The portrait shows the selection, or the citadel when nothing is selected.
 typedef struct {
     int count, firstIndex, hp, maxHp, armySize;
+    int scrapRefund; // Credits for scrapping the selected structures. Zero swaps in Select army.
 } SelectionSummary;
 
 static SelectionSummary summarizeSelection(const Game *game) {
@@ -190,6 +170,7 @@ static SelectionSummary summarizeSelection(const Game *game) {
             summary.firstIndex = i;
             summary.hp += entity->hp;
             summary.maxHp += entity->maxHp;
+            summary.scrapRefund += scrapRefund(game, i);
         }
     }
     if (!summary.count) {
@@ -198,6 +179,37 @@ static SelectionSummary summarizeSelection(const Game *game) {
         summary.maxHp = home->maxHp;
     }
     return summary;
+}
+
+void updateHud(App *app) {
+    Production status = productionStatus(&app->game);
+    for (int item = 0; item < SHOP_ITEM_COUNT; item++) {
+        Rectangle area = shopItemArea(item);
+        bool available = shopItemAvailable(shopItemState(app, &status, shopItems[item]));
+        if (buttonClicked(app, area, true)) {
+            if (available) {
+                purchase(app, shopItems[item]);
+            } else {
+                playCue(app, CUE_DENIED);
+            }
+        }
+    }
+    if (buttonClicked(app, selectArmyButton, true)) {
+        if (summarizeSelection(&app->game).scrapRefund) {
+            scrapSelection(app);
+        } else {
+            selectUnits(app, true);
+        }
+    }
+    if (buttonClicked(app, musicButton, true)) {
+        toggleMusic(app);
+    }
+    if (buttonClicked(app, pauseButton, true)) {
+        pauseBattle(app);
+    }
+    if (buttonClicked(app, effectsButton, true)) {
+        toggleEffects(app);
+    }
 }
 
 static void drawSelectionPanel(const App *app, const SelectionSummary *summary, Color accent) {
@@ -211,9 +223,13 @@ static void drawSelectionPanel(const App *app, const SelectionSummary *summary, 
     drawLabel(amount, x + 18, y + 41, 20, palette.paper);
     drawMeter(x + 8, y + 68, 74, 6, (float)summary->hp / summary->maxHp, accent);
     drawButton(app, selectArmyButton, accent, false, battleActive(app));
-    drawKeycap((int)selectArmyButton.x + 8, (int)selectArmyButton.y + 6, "A", accent);
-    drawLabel(TextFormat("Select army (%d)", summary->armySize), (int)selectArmyButton.x + 46,
-              (int)selectArmyButton.y + 9, 20, palette.paper);
+    bool scrappable = summary->scrapRefund > 0;
+    drawKeycap((int)selectArmyButton.x + 8, (int)selectArmyButton.y + 6, scrappable ? "X" : "A",
+               accent);
+    const char *label = scrappable ? TextFormat("Scrap  +%d CR", summary->scrapRefund)
+                                   : TextFormat("Select army (%d)", summary->armySize);
+    drawLabel(label, (int)selectArmyButton.x + 46, (int)selectArmyButton.y + 9, 20,
+              scrappable ? palette.gold : palette.paper);
 }
 
 static void drawShopItem(const App *app, int item, const Production *status, Color accent) {

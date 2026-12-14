@@ -3,6 +3,7 @@
 #include "effects.h"
 #include "music.h"
 #include "raylib.h"
+#include "telemetry.h"
 #include "view.h"
 
 // Each frame runs the update function for the screen shown at the start of the
@@ -40,6 +41,9 @@ typedef struct {
     Effects effects;
     MusicState music;
     bool musicEnabled, effectsEnabled;
+
+    Telemetry telemetry; // Always collected. Shown and printed only with --telemetry.
+    bool telemetryEnabled, telemetryVisible; // F3 toggles visibility when enabled.
 } App;
 
 // The sidebar items in hotkey order. Item i is bought with key i + 1.
@@ -59,6 +63,8 @@ bool pointerOnBattlefield(const App *app);
 void showNotice(App *app, const char *message);
 void selectUnits(App *app, bool entireArmy);
 void purchase(App *app, UnitKind kind);
+// Scraps every selected sentry and foundry for credits.
+void scrapSelection(App *app);
 void pauseBattle(App *app);
 void updateBattleInput(App *app);
 

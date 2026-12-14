@@ -1,11 +1,12 @@
 CC ?= cc
-CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Wpedantic
+CFLAGS ?= -std=c11 -O2 -Wall -Wextra -Wpedantic -Wshadow -Wmissing-prototypes \
+	-Wstrict-prototypes -Wvla -Wimplicit-fallthrough
 CPPFLAGS += -Isrc/sim -Isrc/audio -Isrc/client
 RAYLIB_CFLAGS = $(shell pkg-config --cflags raylib)
 RAYLIB_LIBS = $(shell pkg-config --libs raylib)
 CLANG_FORMAT ?= $(shell command -v clang-format || xcrun --find clang-format)
 
-CORE := $(wildcard src/sim/*.c src/audio/*.c) src/client/selection.c
+CORE := $(wildcard src/sim/*.c src/audio/*.c) src/client/selection.c src/client/telemetry.c
 CLIENT := $(filter-out $(CORE),$(wildcard src/client/*.c))
 TESTS := $(wildcard test/*.c)
 HEADERS := $(wildcard src/*/*.h test/*.h)
@@ -27,8 +28,9 @@ build/%.o: %.c Makefile
 
 -include $(OBJECTS:.o=.d)
 
+# Pass game flags through ARGS, for example: make run ARGS=--telemetry
 run: brinefall
-	./brinefall
+	./brinefall $(ARGS)
 
 test: build/tests
 	./build/tests
@@ -47,3 +49,12 @@ sanitize:
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -O1 -g -fsanitize=address,undefined $(CORE) $(TESTS) -lm -o build/tests-sanitized
 	./build/tests-sanitized
+
+# Clang Static Analyzer: traces paths through each file and prints any findings.
+ANALYZER ?= clang
+.PHONY: analyze
+analyze:
+	@for file in $(CORE) $(CLIENT) $(TESTS); do \
+		$(ANALYZER) -std=c11 $(CPPFLAGS) $(RAYLIB_CFLAGS) --analyze \
+			-Xclang -analyzer-output=text -o /dev/null $$file || exit 1; \
+	done

@@ -53,6 +53,22 @@ void purchase(App *app, UnitKind kind) {
     playCue(app, CUE_ACCEPT);
 }
 
+void scrapSelection(App *app) {
+    bool scrapped = false;
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        if (app->game.entities[i].selected) {
+            scrapped |= scrap(&app->game, i);
+        }
+    }
+    if (!scrapped) {
+        showNotice(app, "Select a sentry or foundry to scrap");
+        playCue(app, CUE_DENIED);
+        return;
+    }
+    showNotice(app, "Structure scrapped");
+    playCue(app, CUE_ACCEPT);
+}
+
 void pauseBattle(App *app) {
     app->screen = SCREEN_PAUSE;
     app->selecting = false;
@@ -102,6 +118,9 @@ static bool tileUnderPointer(const App *app, int *tileX, int *tileY) {
 static void handleKeys(App *app) {
     if (IsKeyPressed(KEY_A)) {
         selectUnits(app, true);
+    }
+    if (IsKeyPressed(KEY_X) || IsKeyPressed(KEY_DELETE) || IsKeyPressed(KEY_BACKSPACE)) {
+        scrapSelection(app);
     }
     for (int item = 0; item < SHOP_ITEM_COUNT; item++) {
         if (IsKeyPressed(KEY_ONE + item)) {

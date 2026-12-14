@@ -214,23 +214,24 @@ static void updateEntity(Game *game, Entity *entity) {
 }
 
 static bool eitherCitadelDestroyed(const Game *game) {
-    return !isAlive(citadel(game, TEAM_PLAYER)) || !isAlive(citadel(game, TEAM_ENEMY));
+    return !isAlive(getCitadel(game, TEAM_PLAYER)) || !isAlive(getCitadel(game, TEAM_ENEMY));
 }
 
 static Result evaluateResult(const Game *game) {
     const Operation *operation = currentOperation(game);
-    if (!isAlive(citadel(game, TEAM_PLAYER))) {
+    if (!isAlive(getCitadel(game, TEAM_PLAYER))) {
         return RESULT_DEFEAT;
     }
-    if (!isAlive(citadel(game, TEAM_ENEMY))) {
+    if (!isAlive(getCitadel(game, TEAM_ENEMY))) {
         return RESULT_VICTORY;
     }
     switch (operation->goal) {
     case GOAL_HARVEST:
         return game->harvestedCredits >= operation->targetAmount ? RESULT_VICTORY : RESULT_PLAYING;
-    case GOAL_DEFEND:
-        return game->elapsedTicks >= operation->targetAmount * TICKS_PER_SECOND ? RESULT_VICTORY
-                                                                                : RESULT_PLAYING;
+    case GOAL_DEFEND: {
+        int targetTicks = operation->targetAmount * TICKS_PER_SECOND;
+        return game->elapsedTicks >= targetTicks ? RESULT_VICTORY : RESULT_PLAYING;
+    }
     case GOAL_ASSAULT:
         return RESULT_PLAYING;
     }

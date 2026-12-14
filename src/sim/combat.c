@@ -110,7 +110,7 @@ static void advanceUnit(Game *game, Entity *unit, int range, bool engaged) {
             stepToward(game, unit, LANE_EXIT_COLUMN, laneRow(unit->lane), 1);
         }
     } else if (unit->team == TEAM_ENEMY && !engaged) {
-        const Entity *objective = citadel(game, TEAM_PLAYER);
+        const Entity *objective = getCitadel(game, TEAM_PLAYER);
         stepToward(game, unit, objective->x, objective->y, range);
     }
 }

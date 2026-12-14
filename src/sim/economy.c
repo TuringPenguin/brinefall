@@ -2,11 +2,12 @@
 #include <stdlib.h>
 
 enum {
-    BUILD_RADIUS = 5,     // Manhattan reach of construction from a finished building.
-    SPAWN_RADIUS = 4,     // How far from its producer a new unit may appear.
-    DRILL_CARGO = 100,    // Credits delivered per trip.
-    MINING_SECONDS = 2,   // Time a drill spends filling up beside a crystal.
-    UNLOADING_SECONDS = 1 // Time a drill spends unloading at the citadel.
+    BUILD_RADIUS = 5,      // Manhattan reach of construction from a finished building.
+    SPAWN_RADIUS = 4,      // How far from its producer a new unit may appear.
+    DRILL_CARGO = 100,     // Credits delivered per trip.
+    MINING_SECONDS = 2,    // Time a drill spends filling up beside a crystal.
+    UNLOADING_SECONDS = 1, // Time a drill spends unloading at the citadel.
+    SCRAP_DIVISOR = 2      // Finished buildings return this fraction of their cost.
 };
 
 static bool isPlaceableBuilding(UnitKind kind) {
@@ -131,6 +132,36 @@ bool train(Game *game, UnitKind kind) {
     return true;
 }
 
+int scrapRefund(const Game *game, int index) {
+    if (index < 0 || index >= MAX_ENTITIES) {
+        return 0;
+    }
+    const Entity *building = &game->entities[index];
+    if (!isAlive(building) || building->team != TEAM_PLAYER ||
+        !isPlaceableBuilding(building->kind)) {
+        return 0;
+    }
+    int cost = unitStats[building->kind].cost;
+    int refund = isUnderConstruction(building) ? cost : cost / SCRAP_DIVISOR;
+    if (building->trainingTicks) {
+        refund += unitStats[building->trainingKind].cost;
+    }
+    return refund;
+}
+
+bool scrap(Game *game, int index) {
+    int refund = scrapRefund(game, index);
+    if (!refund) {
+        return false;
+    }
+    game->credits += refund;
+    Entity *building = &game->entities[index];
+    building->hp = 0;
+    building->selected = false;
+    building->trainingTicks = 0;
+    return true;
+}
+
 // Scans rings of increasing Manhattan distance for the first open, empty tile.
 int spawnNearby(Game *game, const Entity *producer, UnitKind kind) {
     for (int radius = 1; radius <= SPAWN_RADIUS; radius++) {
@@ -162,7 +193,8 @@ void updateDrill(Game *game, Entity *drill) {
         return;
     }
     if (drill->cargo) {
-        const Entity *home = citadel(game, TEAM_PLAYER);
+        // Drills pass through friendly units, but buildings can wall the citadel off.
+        const Entity *home = getCitadel(game, TEAM_PLAYER);
         if (manhattanDistance(drill, home->x, home->y) == 1) {
             deliverCargo(game, drill);
         } else {

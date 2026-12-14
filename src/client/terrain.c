@@ -220,9 +220,118 @@ static void drawRockCluster(int x, int y, const Landscape *land, unsigned seedVa
     }
 }
 
+// Reef heads with wet highlights.
+static void drawReef(int x, int y, const Landscape *land, unsigned seedValue) {
+    Color dark = rgb(land->shadow), body = rgb(land->surface), rim = rgb(land->highlight);
+    drawOval(x + 16, y + 19, 16, 10, dark);
+    for (int j = 0; j < 9; j++) {
+        int detailX = x + 6 + j % 3 * 10, detailY = y + 7 + j / 3 * 7 + artNoise(seedValue + j) % 5;
+        drawOval(detailX, detailY, 6, 5, body);
+        drawOval(detailX, detailY - 2, 5, 3, rim);
+        drawOval(detailX, detailY - 2, 3, 2, body);
+        drawBox(detailX - 3, detailY - 4, 3, 1, palette.paper);
+    }
+}
+
+// Two weathered columns beside a clump of dry grass.
+static void drawOutcrop(int x, int y, const Landscape *land) {
+    Color dark = rgb(land->shadow);
+    drawRockColumn(x + 14, y + 26, 18, 21, land);
+    drawRockColumn(x + 24, y + 30, 10, 12, land);
+    for (int j = 0; j < 5; j++) {
+        drawBox(x + 3 + j * 3, y + 20 + j % 3, 2, 8, dark);
+        drawBox(x + 4 + j * 3, y + 18 + j % 3, 3, 6, palette.gold);
+    }
+}
+
+// Three leaning ice spires, the middle one tallest.
+static void drawIceSpires(int x, int y, const Landscape *land, unsigned seedValue) {
+    Color dark = rgb(land->shadow), body = rgb(land->surface), rim = rgb(land->highlight);
+    for (int j = 0; j < 3; j++) {
+        int height = j == 1 ? 27 : 14 + artNoise(seedValue + j) % 8;
+        int detailX = x + 7 + j * 9;
+        for (int row = 0; row < height; row++) {
+            int width = 2 + row * 5 / height;
+            int center = detailX + (height - row) / 5;
+            drawBox(center - width, y + 29 - height + row, width * 2, 1, dark);
+            drawBox(center - width + 1, y + 29 - height + row, width, 1, body);
+            drawBox(center - width + 1, y + 29 - height + row, 2, 1, rim);
+        }
+    }
+}
+
+// Three flowering cacti with alternating arms.
+static void drawCacti(int x, int y, const Landscape *land, unsigned seedValue) {
+    Color dark = rgb(land->shadow), body = rgb(land->surface), rim = rgb(land->highlight);
+    drawOval(x + 15, y + 24, 15, 6, dark);
+    for (int j = 0; j < 3; j++) {
+        int detailX = x + 5 + 10 * j, detailY = y + 26 - j % 2 * 4,
+            height = 10 + artNoise(seedValue + j) % 12;
+        drawBox(detailX - 3, detailY - height, 7, height, dark);
+        drawBox(detailX - 2, detailY - height, 4, height - 1, body);
+        drawBox(detailX - 2, detailY - height, 2, height - 3, rim);
+        int dir = j % 2 ? 1 : -1;
+        drawBox(detailX + (dir < 0 ? -6 : 0), detailY - height / 2, 7, 4, dark);
+        drawBox(detailX + 5 * dir - 1, detailY - height / 2 - 5, 4, 8, body);
+        drawBox(detailX + 5 * dir - 1, detailY - height / 2 - 5, 3, 2, rim);
+        drawBox(detailX - 2, detailY - height - 1, 4, 3, palette.gold);
+    }
+}
+
+// A large spotted mushroom with two smaller ones in front.
+static void drawMushrooms(int x, int y, const Landscape *land) {
+    Color dark = rgb(land->shadow), body = rgb(land->surface), rim = rgb(land->highlight);
+    for (int i = 0; i < 3; i++) {
+        int detailX = x + (i == 0   ? 16
+                           : i == 1 ? 6
+                                    : 24),
+            detailY = y + (i ? 19 : 8), radius = i ? 7 : 12;
+        drawBox(detailX - 3, detailY, 7, 12, dark);
+        drawBox(detailX - 2, detailY, 3, 11, rim);
+        drawOval(detailX, detailY + 2, radius, 6, dark);
+        drawOval(detailX, detailY, radius, 6, body);
+        drawOval(detailX - 2, detailY - 3, radius - 3, 3, rim);
+        drawBox(detailX - 4, detailY - 5, 3, 2, palette.paper);
+        drawBox(detailX + 3, detailY - 1, 2, 2, palette.paper);
+    }
+}
+
+// A raised crater rim around a dark bowl.
+static void drawCrater(int x, int y, const Landscape *land) {
+    Color dark = rgb(land->shadow), body = rgb(land->surface), rim = rgb(land->highlight);
+    drawOval(x + 16, y + 17, 16, 13, dark);
+    drawOval(x + 15, y + 14, 15, 12, rim);
+    drawOval(x + 16, y + 15, 13, 10, body);
+    drawOval(x + 16, y + 12, 11, 8, dark);
+    drawOval(x + 18, y + 15, 8, 5, ColorLerp(body, dark, .52f));
+    drawBox(x + 5, y + 6, 6, 3, palette.paper);
+    drawBox(x + 17, y + 22, 4, 5, dark);
+}
+
+// Three banded flat-topped mesas.
+static void drawMesas(int x, int y, const Landscape *land) {
+    Color dark = rgb(land->shadow), body = rgb(land->surface), rim = rgb(land->highlight);
+    for (int i = 0; i < 3; i++) {
+        int detailX = x + 14 +
+                      (i == 0   ? 0
+                       : i == 1 ? 9
+                                : -6),
+            detailY = y + 8 + i * 7, radius = i ? 9 : 14;
+        for (int j = 10; j >= 0; j--) {
+            drawOval(detailX, detailY + j, radius, 5,
+                     j > 7   ? dark
+                     : j % 4 ? ColorLerp(body, dark, .45f)
+                             : body);
+        }
+        drawOval(detailX - 1, detailY - 1, radius - 1, 5, rim);
+        drawOval(detailX, detailY, radius - 2, 4, body);
+        drawBox(detailX - 5, detailY - 2, 6, 2, rim);
+    }
+}
+
+// A ground shadow, then the biome's own obstacle.
 static void drawObstacle(int x, int y, Biome biome, unsigned seedValue) {
     const Landscape *land = &landscapes[biome];
-    Color dark = rgb(land->shadow), body = rgb(land->surface), rim = rgb(land->highlight);
     drawOval(x + 18, y + 23, 17, 9, Fade(palette.ink, .38f));
     switch (biome) {
     case BIOME_MEADOW:
@@ -236,96 +345,28 @@ static void drawObstacle(int x, int y, Biome biome, unsigned seedValue) {
         drawPine(x + 24, y + 32, 9);
         break;
     case BIOME_TIDAL:
-        drawOval(x + 16, y + 19, 16, 10, dark);
-        for (int j = 0; j < 9; j++) {
-            int detailX = x + 6 + j % 3 * 10,
-                detailY = y + 7 + j / 3 * 7 + artNoise(seedValue + j) % 5;
-            drawOval(detailX, detailY, 6, 5, body);
-            drawOval(detailX, detailY - 2, 5, 3, rim);
-            drawOval(detailX, detailY - 2, 3, 2, body);
-            drawBox(detailX - 3, detailY - 4, 3, 1, palette.paper);
-        }
+        drawReef(x, y, land, seedValue);
         break;
     case BIOME_STEPPE:
-        drawRockColumn(x + 14, y + 26, 18, 21, land);
-        drawRockColumn(x + 24, y + 30, 10, 12, land);
-        for (int j = 0; j < 5; j++) {
-            drawBox(x + 3 + j * 3, y + 20 + j % 3, 2, 8, dark);
-            drawBox(x + 4 + j * 3, y + 18 + j % 3, 3, 6, palette.gold);
-        }
+        drawOutcrop(x, y, land);
         break;
     case BIOME_GLACIER:
-        for (int j = 0; j < 3; j++) {
-            int height = j == 1 ? 27 : 14 + artNoise(seedValue + j) % 8;
-            int detailX = x + 7 + j * 9;
-            for (int row = 0; row < height; row++) {
-                int width = 2 + row * 5 / height;
-                int center = detailX + (height - row) / 5;
-                drawBox(center - width, y + 29 - height + row, width * 2, 1, dark);
-                drawBox(center - width + 1, y + 29 - height + row, width, 1, body);
-                drawBox(center - width + 1, y + 29 - height + row, 2, 1, rim);
-            }
-        }
+        drawIceSpires(x, y, land, seedValue);
         break;
     case BIOME_SCRUB:
-        drawOval(x + 15, y + 24, 15, 6, dark);
-        for (int j = 0; j < 3; j++) {
-            int detailX = x + 5 + 10 * j, detailY = y + 26 - j % 2 * 4,
-                height = 10 + artNoise(seedValue + j) % 12;
-            drawBox(detailX - 3, detailY - height, 7, height, dark);
-            drawBox(detailX - 2, detailY - height, 4, height - 1, body);
-            drawBox(detailX - 2, detailY - height, 2, height - 3, rim);
-            int dir = j % 2 ? 1 : -1;
-            drawBox(detailX + (dir < 0 ? -6 : 0), detailY - height / 2, 7, 4, dark);
-            drawBox(detailX + 5 * dir - 1, detailY - height / 2 - 5, 4, 8, body);
-            drawBox(detailX + 5 * dir - 1, detailY - height / 2 - 5, 3, 2, rim);
-            drawBox(detailX - 2, detailY - height - 1, 4, 3, palette.gold);
-        }
+        drawCacti(x, y, land, seedValue);
         break;
     case BIOME_FUNGAL:
-        for (int i = 0; i < 3; i++) {
-            int detailX = x + (i == 0   ? 16
-                               : i == 1 ? 6
-                                        : 24),
-                detailY = y + (i ? 19 : 8), radius = i ? 7 : 12;
-            drawBox(detailX - 3, detailY, 7, 12, dark);
-            drawBox(detailX - 2, detailY, 3, 11, rim);
-            drawOval(detailX, detailY + 2, radius, 6, dark);
-            drawOval(detailX, detailY, radius, 6, body);
-            drawOval(detailX - 2, detailY - 3, radius - 3, 3, rim);
-            drawBox(detailX - 4, detailY - 5, 3, 2, palette.paper);
-            drawBox(detailX + 3, detailY - 1, 2, 2, palette.paper);
-        }
+        drawMushrooms(x, y, land);
         break;
     case BIOME_LUNAR:
-        drawOval(x + 16, y + 17, 16, 13, dark);
-        drawOval(x + 15, y + 14, 15, 12, rim);
-        drawOval(x + 16, y + 15, 13, 10, body);
-        drawOval(x + 16, y + 12, 11, 8, dark);
-        drawOval(x + 18, y + 15, 8, 5, ColorLerp(body, dark, .52f));
-        drawBox(x + 5, y + 6, 6, 3, palette.paper);
-        drawBox(x + 17, y + 22, 4, 5, dark);
+        drawCrater(x, y, land);
         break;
     case BIOME_MESA:
-        for (int i = 0; i < 3; i++) {
-            int detailX = x + 14 +
-                          (i == 0   ? 0
-                           : i == 1 ? 9
-                                    : -6),
-                detailY = y + 8 + i * 7, radius = i ? 9 : 14;
-            for (int j = 10; j >= 0; j--) {
-                drawOval(detailX, detailY + j, radius, 5,
-                         j > 7   ? dark
-                         : j % 4 ? ColorLerp(body, dark, .45f)
-                                 : body);
-            }
-            drawOval(detailX - 1, detailY - 1, radius - 1, 5, rim);
-            drawOval(detailX, detailY, radius - 2, 4, body);
-            drawBox(detailX - 5, detailY - 2, 6, 2, rim);
-        }
+        drawMesas(x, y, land);
         break;
     case BIOME_VOLCANIC:
-        drawOval(x + 16, y + 18, 16, 13, rim); // Glowing lava rim under the rocks.
+        drawOval(x + 16, y + 18, 16, 13, rgb(land->highlight)); // Glowing lava rim under the rocks.
         drawRockCluster(x, y, land, seedValue);
         break;
     case BIOME_SALTPAN:

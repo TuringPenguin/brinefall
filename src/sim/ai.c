@@ -96,7 +96,7 @@ void spawnWave(Game *game) {
     int sentryCount = countPlayerUnits(game, UNIT_SENTRY);
     for (int position = 0; position < size; position++) {
         UnitKind kind = sendCrawler(game, position, sentryCount) ? UNIT_CRAWLER : UNIT_SKIMMER;
-        int slot = spawnNearby(game, citadel(game, TEAM_ENEMY), kind);
+        int slot = spawnNearby(game, getCitadel(game, TEAM_ENEMY), kind);
         if (slot < 0) {
             break;
         }
@@ -111,7 +111,7 @@ void spawnWave(Game *game) {
 
 static int targetScore(const Game *game, const Entity *unit, const Entity *candidate) {
     const EnemyTactics *tactics = enemyTactics(game);
-    const Entity *base = citadel(game, TEAM_ENEMY);
+    const Entity *base = getCitadel(game, TEAM_ENEMY);
     int distance = manhattanDistance(unit, candidate->x, candidate->y);
     int distanceFromBase = manhattanDistance(candidate, base->x, base->y);
     if (tactics->defendsBase && isArmyUnit(candidate->kind) &&

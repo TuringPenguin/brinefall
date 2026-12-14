@@ -8,8 +8,8 @@ static Color tint(Color color, int delta) {
                    Clamp(color.b + delta, 0, 255), 255};
 }
 
-// Paints the menu backdrop: a dusk sky, mesas, a skyline and a deck in the foreground.
-void drawVista(void) {
+// A dusk gradient with a banded setting sun.
+static void drawSky(void) {
     for (int y = 0; y < SCREEN_HEIGHT; y += 4) {
         Color sky =
             ColorLerp((Color){40, 44, 82, 255}, (Color){255, 145, 88, 255}, fminf(1, y / 420.f));
@@ -23,7 +23,10 @@ void drawVista(void) {
     for (int i = 1; i < 85; i++) {
         drawBox(artNoise(i) % SCREEN_WIDTH, artNoise(i + 100) % 174, 2, 2, palette.dim);
     }
-    // Windswept clouds and fading mesas.
+}
+
+// Windswept clouds.
+static void drawClouds(void) {
     for (int i = 1; i <= 32; i++) {
         int x = artNoise(i) % 800, y = 124 + artNoise(2 * i) % 210;
         for (int j = 0; j < 6; j++) {
@@ -31,6 +34,10 @@ void drawVista(void) {
             drawBox(x - j * 6, y + j * 3, width + 12, 3, (Color){255, 175, 138, 74});
         }
     }
+}
+
+// Three ridges of mesas, fading with distance.
+static void drawRidges(void) {
     for (int layer = 0; layer < 3; layer++) {
         Color ridge = ((Color[]){{177, 92, 94, 255}, {115, 67, 88, 255}, {56, 47, 72, 255}})[layer];
         for (int x = 0; x < SCREEN_WIDTH; x += 3) {
@@ -48,6 +55,10 @@ void drawVista(void) {
             }
         }
     }
+}
+
+// A skyline of low buildings with lit windows.
+static void drawSkyline(void) {
     for (int i = 1; i < 78; i++) {
         int x = artNoise(i) % 690, height = 12 + artNoise(i + 6) % 46;
         drawBox(x, 546 - height, 18, height, palette.ink);
@@ -56,7 +67,10 @@ void drawVista(void) {
             drawBox(x + 3 + j * 3, 549 - height, 2, 2, j % 2 ? palette.gold : palette.line);
         }
     }
-    // Relay pylons and hanging cable.
+}
+
+// Relay pylons and hanging cable.
+static void drawPylons(void) {
     for (int i = 0; i < 3; i++) {
         int x = 74 + i * 260, y = 344 + i * 27;
         for (int j = 0; j < 552 - y; j += 3) {
@@ -75,6 +89,10 @@ void drawVista(void) {
             drawBox(x + j, y + 30 + sag, 2, 2, palette.ink);
         }
     }
+}
+
+// The foreground deck: staggered plates with hazard edging.
+static void drawDeck(void) {
     drawBox(0, 546, SCREEN_WIDTH, 174, palette.ink);
     for (int j = 0; j < 5; j++) {
         for (int i = 0; i < 9; i++) {
@@ -92,6 +110,16 @@ void drawVista(void) {
         drawBox(i * 20, 546, 14, 4, i % 4 ? palette.line : palette.gold);
         drawBox(i * 20, 683, 12, 5, i % 2 ? amberRamp.edge : palette.gold);
     }
+}
+
+// Paints the menu backdrop from the sky forward, then a Tideline squad on the deck.
+void drawVista(void) {
+    drawSky();
+    drawClouds();
+    drawRidges();
+    drawSkyline();
+    drawPylons();
+    drawDeck();
     drawSprite(UNIT_CITADEL, FLEET_TIDELINE, 165, 476, 12);
     drawSprite(UNIT_SENTRY, FLEET_TIDELINE, 301, 517, 8);
     drawSprite(UNIT_CRAWLER, FLEET_TIDELINE, 417, 575, 8);

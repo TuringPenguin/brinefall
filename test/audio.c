@@ -1,40 +1,155 @@
 #include "effects.h"
 #include "music.h"
 #include "suites.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 static Game game;
 
-static void soundtrackLoopsWithSteadyLevel(void) {
-    static MusicState track;
-    assert(TRACK_SAMPLES > 110 * SAMPLE_RATE && TRACK_SAMPLES < 120 * SAMPLE_RATE);
-    const int samplesPerBeat = 4 * SAMPLES_PER_STEP;
-    double energy = 0, beatEnergy = 0, stereoWidth = 0;
-    int peak = 0;
-    for (int i = 0; i < TRACK_SAMPLES; i++) {
+static MusicState track;
+
+// Renders frames from the current position, checking that no beat falls silent.
+typedef struct {
+    double energy, stereoWidth;
+    int peak, frames;
+    unsigned hash;
+} Listening;
+
+static void listen(MusicState *music, int frames, Listening *heard) {
+    const int samplesPerBeat = SAMPLE_RATE * 60 / songTempo(playingSong(music));
+    double beatEnergy = 0;
+    for (int i = 0; i < frames; i++) {
         short frame[2];
-        musicFrame(&track, frame);
-        stereoWidth += abs(frame[0] - frame[1]);
+        musicFrame(music, frame);
+        heard->stereoWidth += abs(frame[0] - frame[1]);
+        heard->hash = heard->hash * 31u + (unsigned short)frame[0];
         for (int channel = 0; channel < 2; channel++) {
             int magnitude = abs(frame[channel]);
-            if (magnitude > peak) {
-                peak = magnitude;
+            if (magnitude > heard->peak) {
+                heard->peak = magnitude;
             }
             beatEnergy += .5 * magnitude * magnitude;
         }
         if ((i + 1) % samplesPerBeat == 0) {
             assert(sqrt(beatEnergy / samplesPerBeat) > 3000); // No silent beats.
-            energy += beatEnergy;
+            heard->energy += beatEnergy;
             beatEnergy = 0;
         }
     }
-    assert(stereoWidth / TRACK_SAMPLES > 200);
-    double rms = sqrt(energy / TRACK_SAMPLES);
-    printf("Music peak %d, RMS %.0f\n", peak, rms);
+    heard->frames += frames;
+}
+
+static void startSong(Song song) {
+    track = (MusicState){0};
+    playMusic(&track, song, song); // Before the first frame, a request starts without a fade.
+    short frame[2];
+    while (track.fadeLeft) {
+        musicFrame(&track, frame);
+    }
     assert(track.position == 0);
-    assert(peak < 31000);
-    assert(rms > 3500 && rms < 12500);
+}
+
+// The theme is checked end to end. Other songs are sampled at the start of every
+// eight bars, which covers each section of their arrangement.
+static void everySongKeepsASteadyLevel(void) {
+    for (Song song = 0; song < SONG_COUNT; song++) {
+        startSong(song);
+        int samples = songSamples(song);
+        assert(samples > 60 * SAMPLE_RATE && samples < 130 * SAMPLE_RATE);
+        int barSamples = samples / songBars(song);
+        Listening heard = {0};
+        if (song == SONG_THEME) {
+            listen(&track, samples, &heard);
+            assert(track.position == 0);
+        } else {
+            for (int bar = 0; bar < songBars(song); bar += 8) {
+                track.position = bar * barSamples;
+                listen(&track, 2 * barSamples, &heard);
+            }
+        }
+        double rms = sqrt(heard.energy / heard.frames);
+        printf("Song %2d: %3d BPM, peak %5d, RMS %5.0f\n", song, songTempo(song), heard.peak, rms);
+        assert(heard.stereoWidth / heard.frames > 200);
+        assert(heard.peak < 31000);
+        assert(rms > 3500 && rms < 12500);
+    }
+}
+
+static void anthemsRunAtDrumAndBassTempo(void) {
+    assert(songTempo(SONG_THEME) == 130);
+    assert(songTempo(SONG_MENU) < songTempo(SONG_THEME));
+    for (int operation = 0; operation < OPERATION_COUNT; operation++) {
+        Song anthem = operationAnthem(operation);
+        assert(anthem >= SONG_FIRST_ANTHEM && anthem < SONG_COUNT);
+        assert(songTempo(anthem) >= 168 && songTempo(anthem) <= 178);
+    }
+}
+
+// Two bars from the first drop of each anthem must differ from every other anthem.
+static void everyOperationHasItsOwnAnthem(void) {
+    unsigned hashes[OPERATION_COUNT];
+    for (int operation = 0; operation < OPERATION_COUNT; operation++) {
+        Song anthem = operationAnthem(operation);
+        startSong(anthem);
+        int barSamples = songSamples(anthem) / songBars(anthem);
+        track.position = 16 * barSamples;
+        Listening heard = {0};
+        listen(&track, 2 * barSamples, &heard);
+        hashes[operation] = heard.hash;
+        for (int earlier = 0; earlier < operation; earlier++) {
+            assert(hashes[earlier] != hashes[operation]);
+        }
+    }
+}
+
+// A battle plays the operation's anthem, then the theme, then the anthem again.
+static void battleAlternatesAnthemAndTheme(void) {
+    Song anthem = operationAnthem(4);
+    startSong(SONG_MENU);
+    playMusic(&track, anthem, SONG_THEME);
+    short frame[2];
+    musicFrame(&track, frame);
+    while (track.fadeLeft) {
+        musicFrame(&track, frame);
+    }
+    assert(playingSong(&track) == anthem);
+    const Song order[] = {SONG_THEME, anthem, SONG_THEME};
+    Song previous = anthem;
+    for (int i = 0; i < 3; i++) {
+        track.position = songSamples(previous) - 2;
+        musicFrame(&track, frame);
+        musicFrame(&track, frame);
+        assert(playingSong(&track) == order[i] && track.position == 0);
+        previous = order[i];
+    }
+    track.position = songSamples(SONG_THEME) - 1;
+    musicFrame(&track, frame);
+    assert(playingSong(&track) == anthem);
+    // Asking for the same pair again does not restart or fade the music.
+    track.position = 1234;
+    playMusic(&track, anthem, SONG_THEME);
+    assert(!track.fadeLeft && track.position == 1234);
+}
+
+// Changing screens fades the old song out completely before the next one starts.
+static void songChangesFadeOut(void) {
+    startSong(SONG_MENU);
+    track.position = 9 * songSamples(SONG_MENU) / songBars(SONG_MENU);
+    short frame[2];
+    for (int i = 0; i < SAMPLE_RATE; i++) {
+        musicFrame(&track, frame);
+    }
+    playMusic(&track, operationAnthem(0), SONG_THEME);
+    int fadeFrames = 0, lastLevel = 0;
+    while (playingSong(&track) == SONG_MENU) {
+        musicFrame(&track, frame);
+        lastLevel = abs(frame[0]) + abs(frame[1]);
+        fadeFrames++;
+        assert(fadeFrames < SAMPLE_RATE * 2);
+    }
+    assert(fadeFrames > SAMPLE_RATE / 4);
+    assert(lastLevel < 200);
 }
 
 static void simulationFlagsMovementAndFiring(void) {
@@ -122,9 +237,13 @@ static void sidechainRecoversSmoothly(void) {
 
 void testAudio(void) {
     sidechainRecoversSmoothly();
+    anthemsRunAtDrumAndBassTempo();
+    battleAlternatesAnthemAndTheme();
+    songChangesFadeOut();
+    everyOperationHasItsOwnAnthem();
     acknowledgementsMatchSelection();
     radioRepliesSoundDistinct();
     simulationFlagsMovementAndFiring();
     everyCueIsAudibleAndEnds();
-    soundtrackLoopsWithSteadyLevel();
+    everySongKeepsASteadyLevel();
 }
